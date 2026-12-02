@@ -4,7 +4,7 @@
 
 import type { Locale } from "@/i18n";
 
-export const LAST_UPDATED = "2026-10-02";
+export const LAST_UPDATED = "2026-12-02";
 
 export type LegalSection = { id: string; title: string; body: (string | string[])[] };
 export type LegalDoc = { title: string; intro: string; sections: LegalSection[] };
@@ -55,7 +55,8 @@ const privacyAr: LegalDoc = {
       id: "location",
       title: "مكان حفظ البيانات",
       body: [
-        "تُحفظ قاعدة البيانات والملفات والنسخ الاحتياطية على خوادم داخل المملكة العربية السعودية.",
+        "بيانات المرضى للعيادات المشتركة (الحجوزات والمواعيد والملفات) ونسخها الاحتياطية تُحفظ على خوادم داخل المملكة العربية السعودية، ولا نشغّل أي عيادة ببيانات مرضى حقيقيين قبل توفر ذلك.",
+        "الموقع العام وبيئة العرض التجريبي — ومنها طلبات العروض وحسابات العرض — مستضافة حالياً لدى مزوّدي استضافة سحابية خارج المملكة (Vercel وSupabase)، ولا تحتوي بيانات مرضى حقيقيين.",
       ],
     },
     {
@@ -65,6 +66,8 @@ const privacyAr: LegalDoc = {
         [
           "واتساب (Meta): لإرسال رسائل التأكيد والتذكير. قد تُعالَج هذه الرسائل خارج المملكة، لذلك نرسل الحد الأدنى فقط: الاسم، اسم العيادة، موعد الزيارة، الفرع، ورابط إدارة الموعد — دون ذكر العلاج أو أي معلومة صحية.",
           "المساعد الذكي على واتساب (عند تفعيله للعيادة): يُبلَّغ المريض بذلك في بداية المحادثة، ويقتصر على المواعيد والمعلومات العامة عن العيادة، ولا يطلب معلومات صحية ولا يقدّم نصائح طبية.",
+          "مزوّد الذكاء الاصطناعي (Anthropic): عند تفعيل المساعد الذكي تُرسل رسائل المحادثة إليه لصياغة الرد، وتُعالَج خارج المملكة. نرسل نص المحادثة فقط دون الملف الطبي، ووفق شروط المزوّد التجارية لا تُستخدم لتدريب نماذجه، وتستطيع العيادة إيقاف المساعد في أي وقت.",
+          "بوابة الدفع (ميسّر): لمعالجة مدفوعات اشتراك العيادات فقط، ولا تمر عبرها بيانات المرضى.",
           "الجهات الحكومية: عند وجود طلب نظامي ملزم.",
         ],
       ],
@@ -160,7 +163,14 @@ const privacyEn: LegalDoc = {
         "We do not sell personal data and never use patient data for marketing.",
       ],
     },
-    { id: "location", title: "Where data is stored", body: ["The database, files and backups are stored on servers inside Saudi Arabia."] },
+    {
+      id: "location",
+      title: "Where data is stored",
+      body: [
+        "Patient data of subscribed clinics (bookings, appointments and records) and its backups are stored on servers inside Saudi Arabia; no clinic goes live with real patient data before that is in place.",
+        "The public website and the demo environment — including demo requests and demo accounts — are currently hosted by cloud providers outside the Kingdom (Vercel and Supabase) and hold no real patient data.",
+      ],
+    },
     {
       id: "sharing",
       title: "Sharing and service providers",
@@ -168,6 +178,8 @@ const privacyEn: LegalDoc = {
         [
           "WhatsApp (Meta), to send confirmations and reminders. These may be processed outside the Kingdom, so we send only the minimum: name, clinic, visit time, branch and the appointment link — never the treatment or any health information.",
           "The WhatsApp AI assistant (when enabled for a clinic): patients are told at the start of the chat; it handles appointments and general clinic information only, never asks for health information and never gives medical advice.",
+          "AI provider (Anthropic): when the assistant is enabled, chat messages are sent to it to draft replies and are processed outside the Kingdom. Only the conversation text is sent, never the medical record; under the provider's commercial terms it is not used to train its models, and the clinic can switch the assistant off at any time.",
+          "Payment gateway (Moyasar): processes clinics' subscription payments only; no patient data passes through it.",
           "Authorities, when legally required.",
         ],
       ],
@@ -244,7 +256,7 @@ const termsAr: LegalDoc = {
     {
       id: "use",
       title: "الاستخدام المقبول",
-      body: [["عدم استخدام المنصة لإرسال رسائل غير مرغوبة أو محتوى مخالف للأنظمة.", "عدم محاولة الوصول لبيانات عيادة أخرى أو تعطيل المنصة.", "الالتزام بسياسات واتساب للأعمال عند استخدام الرسائل."]],
+      body: [["عدم استخدام المنصة لإرسال رسائل غير مرغوبة أو محتوى مخالف للأنظمة.", "عدم محاولة الوصول لبيانات عيادة أخرى أو تعطيل المنصة.", "الالتزام بسياسات واتساب للأعمال عند استخدام الرسائل.", "رقم واتساب الأعمال وحسابه يُسجَّلان باسم العيادة ويبقيان ملكاً لها، وتُدفع رسوم Meta من حسابها."]],
     },
     {
       id: "fees",
@@ -287,7 +299,7 @@ const termsEn: LegalDoc = {
     },
     { id: "patients", title: "Patient data", body: ["The clinic is the controller of its patients' data and is responsible for its lawful basis and for informing patients. Circle processes that data as a processor under the privacy policy and the contract."] },
     { id: "assistant", title: "The AI assistant", body: ["The assistant organises appointments and answers general clinic questions. It gives no diagnosis or medical advice and hands clinical questions to the clinic's team."] },
-    { id: "use", title: "Acceptable use", body: [["No spam or unlawful content.", "No attempts to access another clinic's data or disrupt the platform.", "Follow WhatsApp Business policies when messaging."]] },
+    { id: "use", title: "Acceptable use", body: [["No spam or unlawful content.", "No attempts to access another clinic's data or disrupt the platform.", "Follow WhatsApp Business policies when messaging.", "The WhatsApp Business number and account are registered in the clinic's name and remain its property; Meta's fees are paid from its account."]] },
     { id: "fees", title: "Fees", body: ["Clinics start with a 14-day free trial with no payment. After that the monthly price depends on the plan (Launch SAR 799, Growth SAR 1,299, Scale as agreed) unless agreed otherwise in writing, paid in advance through the Moyasar payment gateway and renewed monthly — or yearly with two months free. WhatsApp messaging costs charged by Meta are billed to the clinic's account unless agreed otherwise. Cancellations and refunds follow the refund & cancellation policy."] },
     { id: "availability", title: "Availability", body: ["We take reasonable care to keep the platform available; it may pause for maintenance or reasons beyond our control, and we announce scheduled maintenance in advance where possible."] },
     { id: "ip", title: "Intellectual property", body: ["The platform, its templates and software belong to Circle. Clinic content (logo, text, images, data) belongs to the clinic, which grants Circle the right to use it only to provide the service."] },
