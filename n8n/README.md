@@ -21,7 +21,7 @@ answer a patient who just wrote).
 ## Setup
 
 1. **Settings node**: every workflow starts with a node called **Settings** — set `circle_url`
-   (Vercel demo: `https://circle-mu-eight.vercel.app`; self-hosted: `http://app:3000`) and, where
+   (Vercel: `https://www.circlelabs.app`; self-hosted: `http://app:3000`) and, where
    present, `phone_number_id` / `founder_whatsapp`. The workflows don't use `$env`, so they run on
    n8n Cloud and self-hosted n8n alike.
 2. **Credentials** (all *Header Auth*):
