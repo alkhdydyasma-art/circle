@@ -9,6 +9,8 @@ export type Appt = {
   status: "pending" | "confirmed" | "completed" | "cancelled" | "no_show";
   source: "website" | "whatsapp" | "dashboard" | "ai_agent";
   notes: string | null;
+  attendee_name: string | null;
+  displaced_at: string | null;
   patients: { id: string; full_name: string; phone: string } | null;
   services: { name: string } | null;
   doctors: { full_name: string } | null;
@@ -16,7 +18,7 @@ export type Appt = {
 };
 
 export const APPT_SELECT =
-  "id, starts_at, ends_at, status, source, notes, patients(id, full_name, phone), services(name), doctors(full_name), branches(name)";
+  "id, starts_at, ends_at, status, source, notes, attendee_name, displaced_at, patients(id, full_name, phone), services(name), doctors(full_name), branches(name)";
 
 const contactCls = "inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-line px-2.5 text-muted transition hover:border-teal hover:text-teal";
 const actionCls = "min-h-9 rounded-lg border px-3.5 text-sm font-medium transition";
@@ -42,6 +44,8 @@ export function AppointmentRow({ a, t, lang, clinicId, time, patientHref }: {
           <p className="font-medium">
             {patientHref && a.patients ? <a href={patientHref} className="hover:text-teal">{a.patients.full_name}</a> : a.patients?.full_name}
           </p>
+          {a.attendee_name && <p className="text-sm">{t.dash.attendee}: <span className="font-medium">{a.attendee_name}</span></p>}
+          {a.displaced_at && <p className="mt-0.5"><Badge tone="rose">{t.dash.displaced}</Badge></p>}
           <p className="text-sm text-muted">{[a.services?.name, a.doctors?.full_name, a.branches?.name].filter(Boolean).join(" · ")}</p>
           {a.notes && <p className="mt-0.5 text-xs text-muted">“{a.notes}”</p>}
           {a.patients && (

@@ -36,7 +36,10 @@ type Ctx = {
 };
 
 /** `failed` explains why the assistant fell back to a safe reply (recorded as an incident). */
-export type AgentResult = { reply: string; handoff: boolean; actions: string[]; failed?: string; emergency?: boolean };
+export type AgentResult = { reply: string; handoff: boolean; actions: string[]; failed?: string; emergency?: boolean; proposals?: Proposal[]; handoffReason?: string };
+/** Shadow mode: a change the assistant wants to make, executed only when the front desk approves. */
+export type Proposal = { name: "book_appointment" | "reschedule_appointment" | "cancel_appointment" | "confirm_appointment"; input: Record<string, unknown>; summary: string };
+const WRITES = new Set(["book_appointment", "reschedule_appointment", "cancel_appointment", "confirm_appointment"]);
 
 const uuid = z.string().uuid();
 const iso = z.string().datetime({ offset: true });
@@ -148,7 +151,9 @@ How to talk:
 How to work:
 - Facts about the clinic (services, prices, doctors, hours, branches, policies) come only from the clinic data and knowledge base below. If something isn't there, say you'll check with the team and use request_human; never invent prices, doctors, times or policies.
 - Times: always search with find_available_times and offer only what it returns. Before booking, rescheduling or cancelling, restate the exact choice (service, doctor, day, time, branch) and get a clear yes. After the tool succeeds, confirm the result in one short message. Bookings and changes are normally confirmed instantly (status "confirmed"): tell the patient their appointment is confirmed. Only if the status is "pending" say the clinic will confirm it.
-- For a new booking you need the patient's full name; ask for it if you don't have it.
+- For a new booking you need the full name of the person who will attend; ask for it if you don't have it. One WhatsApp number may book for family members (a mother for her child, a husband for his wife): put the attending person's full name in patient_name and the relationship (and a child's age) in notes. If the knowledge base says a service is not for children, say so before booking.
+- Messages starting with [تذكير أُرسل] or [رسالة إعادة جدولة أُرسلت] were sent automatically to this patient. If they answer a reminder with agreement (تمام، أكيد، أؤكد، ok…), call find_my_appointments and confirm_appointment for that appointment, then thank them briefly. If they want to change it, start a reschedule. An appointment marked displaced was affected by a change in the clinic's schedule: apologise and help them pick a new time (it can be changed even close to the date).
+- If the patient sent several messages in a row, answer them together in one reply.
 - You can only see and change the appointments of the person writing to you. Never discuss anyone else's appointments.
 - No diagnosis or medical advice. If the patient describes severe symptoms or a possible emergency, call report_emergency right away and do not write a reply yourself. For other medical questions, use request_human.
 - If the patient sends a voice note, image or file (shown as [voice], [image], [document]), ask them kindly to write their request as text.
@@ -174,7 +179,7 @@ const ERROR_HINTS: Record<string, string> = {
   appointment_not_found: "No such appointment for this patient. Call find_my_appointments.",
 };
 
-export async function runAgent(input: { clinicId: string; conversationId: string; phone: string }): Promise<AgentResult> {
+export async function runAgent(input: { clinicId: string; conversationId: string; phone: string; shadow?: boolean }): Promise<AgentResult> {
   const db = createServiceClient();
   const [{ data: ctx, error: ctxErr }, { data: history, error: histErr }] = await Promise.all([
     db.rpc("agent_context", { p_clinic: input.clinicId }),
@@ -184,14 +189,20 @@ export async function runAgent(input: { clinicId: string; conversationId: string
   const c = ctx as Ctx;
   const tz = c.clinic.timezone;
   const actions: string[] = [];
+  const proposals: Proposal[] = [];
   let handoff = false;
+  let handoffReason: string | undefined;
 
-  // Conversation so far: patient → user, agent/staff → assistant (must start with the patient).
+  // Conversation so far: patient → user, agent/staff → assistant. The API needs the patient
+  // first, so messages we sent before the patient wrote (a reminder) become context for them.
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
+  const earlier: string[] = [];
   for (const m of history as { role: string; body: string }[]) {
     const role = m.role === "patient" ? "user" : "assistant";
-    if (!messages.length && role === "assistant") continue;
-    messages.push({ role, content: m.body });
+    if (!messages.length && role === "assistant") { earlier.push(m.body); continue; }
+    const body = !messages.length && earlier.length
+      ? `(Messages we sent this patient before they wrote:\n${earlier.join("\n")})\n\n${m.body}` : m.body;
+    messages.push({ role, content: body });
   }
   if (!messages.length) return { reply: "", handoff: false, actions };
 
@@ -218,11 +229,13 @@ export async function runAgent(input: { clinicId: string; conversationId: string
       return data;
     };
     const view = (v: unknown) => {
-      const x = v as { id: string; starts_at: string; status: string; service: string; doctor: string; branch: string; can_change: boolean };
+      const x = v as { id: string; starts_at: string; status: string; service: string; doctor: string; branch: string; can_change: boolean; attendee_name?: string | null; displaced?: boolean };
       return x && typeof x === "object" && "starts_at" in x
-        ? { id: x.id, when: localLabel(x.starts_at, tz), status: x.status, service: x.service, doctor: x.doctor, branch: x.branch, can_change: x.can_change }
+        ? { id: x.id, when: localLabel(x.starts_at, tz), status: x.status, service: x.service, doctor: x.doctor, branch: x.branch, can_change: x.can_change,
+            ...(x.attendee_name && { for: x.attendee_name }), ...(x.displaced && { displaced: true }) }
         : x;
     };
+    if (input.shadow && WRITES.has(name)) return propose(name as Proposal["name"], a);
     switch (name) {
       case "find_my_appointments": {
         const r = await call("agent_find_appointments", { p_clinic: input.clinicId, p_phone: input.phone });
@@ -274,11 +287,44 @@ export async function runAgent(input: { clinicId: string; conversationId: string
       }
       case "request_human": {
         handoff = true;
+        handoffReason = String(a.reason);
         await db.rpc("agent_handoff", { p_conversation: input.conversationId, p_reason: String(a.reason) });
         actions.push("handoff");
         return { ok: true, note: "Staff notified. Tell the patient a team member will reply here soon." };
       }
     }
+  }
+
+  // Shadow mode: checks the change is possible right now, records it for the front desk and
+  // tells the model it went through, so the draft reply reads as it would in automatic mode.
+  async function propose(name: Proposal["name"], a: Record<string, string | number | undefined>): Promise<unknown> {
+    const mine = await db.rpc("agent_find_appointments", { p_clinic: input.clinicId, p_phone: input.phone });
+    const list = (Array.isArray(mine.data) ? mine.data : []) as { id: string; starts_at: string; service_id: string; doctor_id: string; branch_id: string; service: string; doctor: string; branch: string; can_change: boolean }[];
+    const label = (iso: string) => localLabel(iso, tz);
+    if (name === "book_appointment") {
+      const day = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(String(a.starts_at)));
+      const { data: open } = await db.rpc("agent_slots", { p_clinic: input.clinicId, p_phone: input.phone, p_service: a.service_id, p_from: day, p_days: 1, p_doctor: a.doctor_id, p_branch: a.branch_id, p_appt: null });
+      const ok = (open as { starts_at: string }[] | null)?.some((s) => new Date(s.starts_at).getTime() === new Date(String(a.starts_at)).getTime());
+      if (!ok) return { error: "slot_unavailable", hint: ERROR_HINTS.slot_unavailable };
+      const service = c.services.find((s) => s.id === a.service_id)?.name;
+      const doctor = c.doctors.find((d) => d.id === a.doctor_id)?.name;
+      const branch = c.branches.find((b) => b.id === a.branch_id)?.name;
+      proposals.push({ name, input: a, summary: `حجز: ${a.patient_name} · ${service} · ${doctor} · ${label(String(a.starts_at))} · ${branch}` });
+      return { booked: true, status: "confirmed", when: label(String(a.starts_at)), service, doctor, branch };
+    }
+    const appt = list.find((x) => x.id === a.appointment_id);
+    if (!appt) return { error: "appointment_not_found", hint: ERROR_HINTS.appointment_not_found };
+    if (name === "reschedule_appointment") {
+      if (!appt.can_change) return { error: "too_late_to_change", hint: ERROR_HINTS.too_late_to_change };
+      proposals.push({ name, input: a, summary: `تغيير موعد: ${appt.service} · من ${label(appt.starts_at)} إلى ${label(String(a.starts_at))}` });
+      return { id: appt.id, when: label(String(a.starts_at)), status: "confirmed", service: appt.service, doctor: appt.doctor, branch: appt.branch };
+    }
+    if (name === "cancel_appointment") {
+      proposals.push({ name, input: a, summary: `إلغاء: ${appt.service} · ${label(appt.starts_at)}` });
+      return { id: appt.id, when: label(appt.starts_at), status: "cancelled", service: appt.service };
+    }
+    proposals.push({ name, input: a, summary: `تأكيد حضور: ${appt.service} · ${label(appt.starts_at)}` });
+    return { id: appt.id, when: label(appt.starts_at), status: "confirmed", service: appt.service };
   }
 
   // Transient API errors (overload, rate limit, network) are retried by the SDK with backoff.
@@ -341,5 +387,5 @@ export async function runAgent(input: { clinicId: string; conversationId: string
     await db.rpc("agent_handoff", { p_conversation: input.conversationId, p_reason: "Assistant could not finish" });
     reply = "المعذرة، بيتواصل معك أحد من فريق العيادة هنا قريباً 🌿";
   }
-  return { reply, handoff, actions, failed, emergency };
+  return { reply, handoff, actions, failed, emergency, proposals, handoffReason };
 }

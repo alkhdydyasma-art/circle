@@ -41,7 +41,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"to\": \"{{ $json.body.to }}\",\n  \"type\": \"text\",\n  \"text\": { \"preview_url\": false, \"body\": {{ JSON.stringify($json.body.text) }} }\n}",
+        "jsonBody": "={{ JSON.stringify($json.body.template ? {\n  messaging_product: 'whatsapp', to: $json.body.to, type: 'template',\n  template: { name: $json.body.template.name, language: { code: $json.body.template.language || 'ar' },\n    components: [{ type: 'body', parameters: ($json.body.template.params || []).map(t => ({ type: 'text', text: String(t) })) }] }\n} : {\n  messaging_product: 'whatsapp', to: $json.body.to, type: 'text',\n  text: { preview_url: false, body: $json.body.text }\n}) }}",
         "options": {}
       },
       "credentials": {
@@ -49,7 +49,8 @@
           "id": "",
           "name": "WhatsApp Cloud API"
         }
-      }
+      },
+      "notes": "Sends free text ({ text }) or an approved template ({ template: { name, language, params } }), e.g. staff_alert."
     }
   ],
   "connections": {

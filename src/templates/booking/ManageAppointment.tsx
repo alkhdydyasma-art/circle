@@ -9,6 +9,7 @@ export type ApptView = {
   starts_at: string; status: "pending" | "confirmed" | "completed" | "cancelled" | "no_show";
   service: string; doctor: string; branch: string; branch_address: string | null; maps_url: string | null;
   clinic: string; timezone: string; whatsapp: string | null; can_change: boolean; cutoff_hours: number; patient_name: string;
+  attendee_name?: string | null; displaced?: boolean;
 };
 
 const btn = "inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 font-semibold transition disabled:opacity-50";
@@ -53,6 +54,8 @@ export function ManageAppointment({ token, lang, a, t, days }: {
           </span>
         </div>
         <p className="mt-1 text-site-muted">{a.clinic}</p>
+        {a.attendee_name && <p className="mt-1 text-sm">{m.visitFor}: <span className="font-semibold">{a.attendee_name}</span></p>}
+        {a.displaced && active && <p role="alert" className="mt-3 rounded-2xl bg-rose-500/10 p-3 text-sm font-medium text-rose-700 dark:text-rose-300">{m.displaced}</p>}
         <ul className="mt-5 space-y-3">
           <li className="flex items-start gap-3"><CalendarClock className="mt-0.5 size-5 text-site-primary" /><span className="font-semibold">{fmtFull.format(new Date(a.starts_at))}</span></li>
           <li className="flex items-start gap-3"><Stethoscope className="mt-0.5 size-5 text-site-primary" />{a.service} — {a.doctor}</li>

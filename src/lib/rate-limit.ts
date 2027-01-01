@@ -17,6 +17,7 @@ export const LIMITS = {
   api: { limit: 300, window: 60 },            // clinic API calls per key per minute
   whatsapp: { limit: 20, window: 3600 },      // AI replies per patient phone per hour (caps cost and abuse)
   agentDay: { limit: 500, window: 86400 },    // AI replies per clinic per day (hard cost ceiling)
+  staffAlert: { limit: 1, window: 1800 },     // WhatsApp alerts to the clinic per conversation and kind per 30 min
 } as const;
 
 export type LimitName = keyof typeof LIMITS;

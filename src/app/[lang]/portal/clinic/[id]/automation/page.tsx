@@ -13,6 +13,7 @@ import { Badge, Card, ghostBtnCls, inputCls } from "@/components/portal/ui";
 type Settings = {
   auto_confirm: boolean; reminders_enabled: boolean; reminder_hours_before: number; reschedule_cutoff_hours: number; auto_occasions: boolean;
   ai_agent_enabled: boolean; whatsapp_phone_number_id: string | null; ai_agent_instructions: string;
+  agent_mode: "auto" | "shadow"; alert_phone: string | null;
 };
 type Knowledge = { id: string; title: string; content: string; updated_at: string };
 type Key = { id: string; name: string; prefix: string; created_at: string; last_used_at: string | null; revoked_at: string | null };
@@ -38,7 +39,7 @@ export default async function AutomationPage({ params }: PageProps<"/[lang]/port
   const au = t.dash.automation;
   const supabase = await createClient();
   const [{ data: s }, { data: keys }, { data: knowledge }] = await Promise.all([
-    supabase.from("clinic_sites").select("auto_confirm, reminders_enabled, reminder_hours_before, reschedule_cutoff_hours, auto_occasions, ai_agent_enabled, whatsapp_phone_number_id, ai_agent_instructions").eq("clinic_id", id).single<Settings>(),
+    supabase.from("clinic_sites").select("auto_confirm, reminders_enabled, reminder_hours_before, reschedule_cutoff_hours, auto_occasions, ai_agent_enabled, whatsapp_phone_number_id, ai_agent_instructions, agent_mode, alert_phone").eq("clinic_id", id).single<Settings>(),
     supabase.from("clinic_api_keys").select("id, name, prefix, created_at, last_used_at, revoked_at").eq("clinic_id", id).order("created_at", { ascending: false }).returns<Key[]>(),
     supabase.from("clinic_knowledge").select("id, title, content, updated_at").eq("clinic_id", id).order("created_at").returns<Knowledge[]>(),
   ]);
@@ -72,10 +73,20 @@ export default async function AutomationPage({ params }: PageProps<"/[lang]/port
       <Card title={ag.title}>
         <p className="mb-4 text-sm text-muted">{ag.help}</p>
         <ActionForm
-          version={`${s.ai_agent_enabled}|${s.whatsapp_phone_number_id}|${s.ai_agent_instructions}`}
+          version={`${s.ai_agent_enabled}|${s.whatsapp_phone_number_id}|${s.ai_agent_instructions}|${s.agent_mode}|${s.alert_phone}`}
           action={saveAgentSettings} hidden={{ lang, clinicId: id }} messages={m} submitLabel={ag.save}
         >
           <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="ai_agent_enabled" defaultChecked={s.ai_agent_enabled} className="size-4 accent-teal-500" />{ag.enabled}</label>
+          <fieldset className="space-y-2">
+            <legend className="mb-1 text-sm font-medium">{ag.mode}</legend>
+            <label className="flex items-start gap-2 text-sm"><input type="radio" name="agent_mode" value="shadow" defaultChecked={s.agent_mode === "shadow"} className="mt-1 size-4 accent-teal-500" />{ag.modeShadow}</label>
+            <label className="flex items-start gap-2 text-sm"><input type="radio" name="agent_mode" value="auto" defaultChecked={s.agent_mode === "auto"} className="mt-1 size-4 accent-teal-500" />{ag.modeAuto}</label>
+            <span className="block text-xs text-muted">{ag.modeHint}</span>
+          </fieldset>
+          <Field label={ag.alertPhone}>
+            <input name="alert_phone" type="tel" dir="ltr" placeholder="05XXXXXXXX" defaultValue={s.alert_phone ? `0${s.alert_phone.slice(4)}` : ""} className={`${inputCls} rtl:text-right`} />
+            <span className="mt-1 block text-xs text-muted">{ag.alertHint}</span>
+          </Field>
           <Field label={ag.phoneNumberId}>
             {ctx.isAdmin ? (
               <input name="whatsapp_phone_number_id" dir="ltr" inputMode="numeric" pattern="[0-9]{5,30}" defaultValue={s.whatsapp_phone_number_id ?? ""} className={inputCls} />

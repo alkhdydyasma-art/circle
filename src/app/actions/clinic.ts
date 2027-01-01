@@ -69,9 +69,12 @@ export async function createAppointment(_: FormState, fd: FormData): Promise<For
   const supabase = await createClient();
 
   // Reuse the patient by phone within this clinic, or create them.
-  let { data: patient } = await supabase.from("patients").select("id").eq("clinic_id", d.clinicId).eq("phone", d.phone).maybeSingle();
+  // A different name on a known phone is a family member: kept on the visit as the attendee.
+  let { data: patient } = await supabase.from("patients").select("id, full_name").eq("clinic_id", d.clinicId).eq("phone", d.phone).maybeSingle();
+  const same = (x: string, y: string) => x.trim().replace(/\s+/g, " ").toLowerCase() === y.trim().replace(/\s+/g, " ").toLowerCase();
+  const attendee = patient && !same(patient.full_name, d.name) ? d.name.trim().replace(/\s+/g, " ") : null;
   if (!patient) {
-    const res = await supabase.from("patients").insert({ clinic_id: d.clinicId, full_name: d.name, phone: d.phone, source: "dashboard" }).select("id").single();
+    const res = await supabase.from("patients").insert({ clinic_id: d.clinicId, full_name: d.name, phone: d.phone, source: "dashboard" }).select("id, full_name").single();
     if (res.error) return fail(res.error);
     patient = res.data;
   }
@@ -83,7 +86,7 @@ export async function createAppointment(_: FormState, fd: FormData): Promise<For
 
   const { error } = await supabase.from("appointments").insert({
     clinic_id: d.clinicId, branch_id: d.branchId, doctor_id: d.doctorId, service_id: d.serviceId, patient_id: patient.id,
-    starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), status: "confirmed", source: "dashboard", notes: d.notes ?? null,
+    starts_at: startsAt.toISOString(), ends_at: endsAt.toISOString(), status: "confirmed", source: "dashboard", notes: d.notes ?? null, attendee_name: attendee,
   });
   if (error) return fail(error);
   refresh(fd, d.clinicId);

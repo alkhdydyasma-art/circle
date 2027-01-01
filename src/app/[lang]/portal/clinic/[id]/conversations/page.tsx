@@ -3,14 +3,15 @@ import { notFound } from "next/navigation";
 import { Bot, ChevronRight, CircleAlert, UserRound } from "lucide-react";
 import { hasLocale } from "@/i18n";
 import { getPortalDictionary } from "@/i18n/portal";
-import { sendStaffReply, setConversationStatus } from "@/app/actions/agent";
+import { approveDraft, discardDraft, sendStaffReply, setConversationStatus } from "@/app/actions/agent";
 import { getClinicContext } from "@/lib/clinic-context";
 import { createClient } from "@/lib/supabase/server";
 import { ActionForm } from "@/components/portal/ActionForm";
 import { AutoRefresh } from "@/components/portal/AutoRefresh";
 import { Badge, Card, inputCls } from "@/components/portal/ui";
 
-type Conv = { id: string; patient_phone: string; patient_name: string | null; status: "ai" | "human" | "closed"; needs_attention: boolean; handoff_reason: string | null; last_message_at: string; emergency_at: string | null; emergency_ack_at: string | null };
+type Conv = { id: string; patient_phone: string; patient_name: string | null; status: "ai" | "human" | "closed"; needs_attention: boolean; handoff_reason: string | null; last_message_at: string; emergency_at: string | null; emergency_ack_at: string | null;
+  draft: { body: string; actions: { name: string; summary?: string }[] } | null };
 type Msg = { id: number; role: "patient" | "agent" | "staff"; body: string; created_at: string };
 
 // WhatsApp inbox: the assistant's chats, with take-over and staff replies.
@@ -25,7 +26,7 @@ export default async function ConversationsPage({ params, searchParams }: PagePr
   const supabase = await createClient();
 
   const { data: convs } = await supabase.from("conversations")
-    .select("id, patient_phone, patient_name, status, needs_attention, handoff_reason, last_message_at, emergency_at, emergency_ack_at")
+    .select("id, patient_phone, patient_name, status, needs_attention, handoff_reason, last_message_at, emergency_at, emergency_ack_at, draft")
     .eq("clinic_id", id).order("needs_attention", { ascending: false }).order("last_message_at", { ascending: false }).limit(100).returns<Conv[]>();
   const conv = typeof selected === "string" ? (convs ?? []).find((c) => c.id === selected) : undefined;
   const { data: msgs } = conv
@@ -100,6 +101,26 @@ export default async function ConversationsPage({ params, searchParams }: PagePr
                   </li>
                 ))}
               </ol>
+              {conv.draft && (
+                <div className="border-t border-amber-400/40 bg-amber-400/10 p-3">
+                  <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Bot className="size-4" />{ib.draft}</p>
+                  {!!conv.draft.actions?.length && (
+                    <div className="mb-2 text-xs">
+                      <p className="font-medium">{ib.draftActions}</p>
+                      <ul className="list-inside list-disc text-muted">{conv.draft.actions.map((a, i) => <li key={i}>{a.summary ?? a.name}</li>)}</ul>
+                    </div>
+                  )}
+                  <ActionForm action={approveDraft} hidden={{ lang, clinicId: id, id: conv.id }} submitLabel={ib.approve} className="space-y-2"
+                    version={JSON.stringify(conv.draft)}
+                    messages={{ saved: ib.approved, invalid: ib.sendError, denied: t.clinic.denied, error: ib.sendError, overlap: ib.draftFailed }}>
+                    <textarea required name="body" rows={4} maxLength={4000} defaultValue={conv.draft.body} className={inputCls} />
+                  </ActionForm>
+                  <form action={discardDraft} className="mt-2">
+                    <input type="hidden" name="lang" value={lang} /><input type="hidden" name="clinicId" value={id} /><input type="hidden" name="id" value={conv.id} />
+                    <button className="min-h-9 rounded-lg border border-line px-3 text-sm text-muted transition hover:text-ink">{ib.discard}</button>
+                  </form>
+                </div>
+              )}
               <div className="border-t border-line p-3">
                 <ActionForm action={sendStaffReply} hidden={{ lang, clinicId: id, id: conv.id }} submitLabel={ib.send} className="space-y-2"
                   messages={{ saved: ib.sent, invalid: ib.sendError, denied: t.clinic.denied, error: ib.sendError }}>

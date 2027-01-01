@@ -29,3 +29,19 @@ export async function sendWhatsApp(phoneNumberId: string, to: string, text: stri
     if (!res.ok) throw new Error(`n8n send ${res.status}`);
   }, { clinicId });
 }
+
+/** Sends an approved WhatsApp template via n8n (works outside the 24h window).
+ *  The n8n "WhatsApp send" workflow sends `template` when present, free text otherwise. */
+export async function sendWhatsAppTemplate(phoneNumberId: string, to: string, name: string, params: string[], clinicId?: string) {
+  const url = process.env.N8N_SEND_WEBHOOK_URL;
+  if (!url) throw new Error("N8N_SEND_WEBHOOK_URL is not set");
+  await withRetry("whatsapp", `send template ${name} via n8n`, async () => {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(process.env.N8N_WEBHOOK_SECRET && { "x-circle-secret": process.env.N8N_WEBHOOK_SECRET }) },
+      body: JSON.stringify({ phone_number_id: phoneNumberId, to: to.replace(/^\+/, ""), template: { name, language: "ar", params } }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) throw new Error(`n8n send ${res.status}`);
+  }, { clinicId });
+}

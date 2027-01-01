@@ -97,7 +97,7 @@
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"messaging_product\": \"whatsapp\",\n  \"to\": \"{{ $json.patient_phone.replace('+', '') }}\",\n  \"type\": \"template\",\n  \"template\": {\n    \"name\": \"appointment_reminder\",\n    \"language\": { \"code\": \"ar\" },\n    \"components\": [\n      { \"type\": \"body\", \"parameters\": [\n        { \"type\": \"text\", \"text\": {{ JSON.stringify($json.patient_name) }} },\n        { \"type\": \"text\", \"text\": {{ JSON.stringify($json.clinic) }} },\n        { \"type\": \"text\", \"text\": {{ JSON.stringify($json.when) }} },\n        { \"type\": \"text\", \"text\": {{ JSON.stringify($json.branch) }} },\n        { \"type\": \"text\", \"text\": {{ JSON.stringify($json.manage_url) }} }\n      ] }\n    ]\n  }\n}",
+        "jsonBody": "={{ JSON.stringify({\n  messaging_product: 'whatsapp', to: $json.patient_phone.replace('+', ''), type: 'template',\n  template: $json.kind === 'reschedule'\n    ? { name: 'appointment_reschedule', language: { code: 'ar' }, components: [{ type: 'body', parameters:\n        [$json.patient_name + ($json.attendee_name ? ' (موعد ' + $json.attendee_name + ')' : ''), $json.clinic, $json.when, $json.manage_url].map(t => ({ type: 'text', text: String(t) })) }] }\n    : { name: 'appointment_reminder', language: { code: 'ar' }, components: [{ type: 'body', parameters:\n        [$json.patient_name + ($json.attendee_name ? ' (موعد ' + $json.attendee_name + ')' : ''), $json.clinic, $json.when, $json.branch, $json.manage_url].map(t => ({ type: 'text', text: String(t) })) }] }\n}) }}",
         "options": {}
       },
       "id": "6f1a2b3c-0004-4000-8000-000000000004",

@@ -27,10 +27,12 @@ export default async function TodayPage({ params }: PageProps<"/[lang]/portal/cl
   const wStart = zonedToUtc(weekStart(today), "00:00", tz).toISOString();
   const wEnd = zonedToUtc(addDays(weekStart(today), 7), "00:00", tz).toISOString();
 
-  const [{ data: todays }, { data: week }, { data: upcoming }] = await Promise.all([
+  const [{ data: todays }, { data: week }, { data: upcoming }, { data: displaced }] = await Promise.all([
     supabase.from("appointments").select(APPT_SELECT).eq("clinic_id", id).gte("starts_at", start).lt("starts_at", end).order("starts_at").returns<Appt[]>(),
     supabase.from("appointments").select("status, source").eq("clinic_id", id).gte("starts_at", wStart).lt("starts_at", wEnd).returns<Pick<Appt, "status" | "source">[]>(),
     supabase.from("appointments").select(APPT_SELECT).eq("clinic_id", id).eq("status", "pending").gte("starts_at", end).order("starts_at").limit(10).returns<Appt[]>(),
+    // Booked visits that fall in a leave period: nothing may stay hanging silently.
+    supabase.from("appointments").select(APPT_SELECT).eq("clinic_id", id).not("displaced_at", "is", null).in("status", ["pending", "confirmed"]).order("starts_at").limit(50).returns<Appt[]>(),
   ]);
 
   // Setup checklist for owners/managers until the clinic is ready to take bookings.
@@ -87,6 +89,15 @@ export default async function TodayPage({ params }: PageProps<"/[lang]/portal/cl
                 </Link>
               </li>
             ))}
+          </ul>
+        </section>
+      )}
+      {!!displaced?.length && (
+        <section className="rounded-xl border border-rose-500/40 bg-rose-500/5 p-5">
+          <h2 className="font-semibold text-rose-600 dark:text-rose-400">⚠️ {t.dash.displacedTitle} (<bdi>{displaced.length}</bdi>)</h2>
+          <p className="mt-1 text-sm text-muted">{t.dash.displacedHelp}</p>
+          <ul className="mt-2 divide-y divide-line">
+            {displaced.map((a) => <AppointmentRow key={a.id} a={a} t={t} lang={lang} clinicId={id} time={dayTime.format(new Date(a.starts_at))} patientHref={patientHref(a)} />)}
           </ul>
         </section>
       )}

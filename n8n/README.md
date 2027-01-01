@@ -31,7 +31,7 @@ answer a patient who just wrote).
 3. In Circle set `N8N_BOOKING_WEBHOOK_URL` and `N8N_SEND_WEBHOOK_URL` to the **production** URLs of
    the “Booking from Circle” and “Message from Circle” webhook nodes (self-hosted: `http://n8n:5678/webhook/<path>`).
 4. In Circle → **الأتمتة**, tick “إرسال تذكير واتساب قبل الموعد” and choose how many hours before.
-5. Submit the two templates below in Meta Business Manager (category **Utility**, language **ar**)
+5. Submit the templates below in Meta Business Manager (category **Utility**, language **ar**)
    and wait for approval before activating the workflows.
 
 ## Templates to submit
@@ -73,7 +73,8 @@ Kingdom, so messages include only what the patient needs to attend (data minimis
 إصلاحات دُمجت: {{7}} | تنتظر موافقتك: {{8}}
 ```
 
-`appointment_reminder` — 5 parameters:
+`appointment_reminder` — 5 parameters, plus two **quick-reply buttons**: «أؤكد حضوري» and «أبغى أغيّر الموعد»
+(a tap reaches the AI assistant as text, with the reminder in the chat history, so it confirms or starts a reschedule):
 
 ```
 مرحباً {{1}} 👋
@@ -83,6 +84,23 @@ Kingdom, so messages include only what the patient needs to attend (data minimis
 
 لتأكيد الحضور أو تغيير الموعد:
 {{5}}
+```
+
+`appointment_reschedule` — 4 parameters (sent when a doctor's leave or a clinic closure covers a booked visit):
+
+```
+مرحباً {{1}}
+نعتذر منك، موعدك في {{2}} بتاريخ {{3}} تأثر بتغيير في جدول العيادة.
+اختر وقتاً جديداً يناسبك من هنا (أو ردّ على هذه الرسالة ونساعدك):
+{{4}}
+```
+
+`staff_alert` — 3 parameters (to the clinic's alert mobile, set in Circle → الأتمتة; no patient details):
+
+```
+تنبيه من سيركل لعيادة {{1}}:
+{{2}}
+افتح المحادثات: {{3}}
 ```
 
 ## Several clinics

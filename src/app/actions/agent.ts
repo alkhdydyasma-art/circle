@@ -11,6 +11,13 @@ import type { FormState } from "./clinic";
 // status changes run as the signed-in user (RLS: managers configure, front desk answers).
 
 const uuid = z.string().uuid();
+/** 05XXXXXXXX / 9665… / +9665… → +9665XXXXXXXX; empty → null; anything else stays and fails validation. */
+const normalizeMobile = (v: string) => {
+  const d = v.replace(/[\s-]/g, "");
+  if (!d) return null;
+  const m = /^(?:\+?966|0)?(5\d{8})$/.exec(d);
+  return m ? `+966${m[1]}` : d;
+};
 const refresh = (fd: FormData, clinicId: string, page: string) => {
   const l = String(fd.get("lang") ?? "");
   revalidatePath(`/${hasLocale(l) ? l : "ar"}/portal/clinic/${clinicId}/${page}`);
@@ -26,8 +33,12 @@ export async function saveAgentSettings(_: FormState, fd: FormData): Promise<For
     ai_agent_enabled: z.boolean(),
     whatsapp_phone_number_id: z.string().regex(/^\d{5,30}$/).nullable(),
     ai_agent_instructions: z.string().trim().max(2000),
+    agent_mode: z.enum(["auto", "shadow"]),
+    alert_phone: z.string().regex(/^\+9665\d{8}$/).nullable(),
   }).safeParse({
     clinicId: fd.get("clinicId"), ai_agent_enabled: fd.get("ai_agent_enabled") === "on",
+    agent_mode: fd.get("agent_mode") === "auto" ? "auto" : "shadow",
+    alert_phone: normalizeMobile(String(fd.get("alert_phone") ?? "")),
     whatsapp_phone_number_id: String(fd.get("whatsapp_phone_number_id") ?? "").trim() || null,
     ai_agent_instructions: fd.get("ai_agent_instructions") ?? "",
   });
@@ -110,7 +121,67 @@ export async function sendStaffReply(_: FormState, fd: FormData): Promise<FormSt
     return { error: "error" };
   }
   await createServiceClient().rpc("staff_reply", { p_conversation: conv.id, p_body: p.data.body });
-  await supabase.from("conversations").update({ status: "human", needs_attention: false }).eq("id", conv.id);
+  // A staff reply replaces any pending assistant draft.
+  await supabase.from("conversations").update({ status: "human", needs_attention: false, draft: null }).eq("id", conv.id);
   refresh(fd, p.data.clinicId, "conversations");
   return { ok: true };
+}
+
+// ─── Shadow mode: approve or discard the assistant's draft ──────────────────
+type Draft = { body: string; actions: { name: string; input: Record<string, unknown>; summary?: string }[] };
+
+// Runs the proposed booking changes (each removed from the draft once done, so a retry never
+// repeats one), then sends the — possibly edited — reply. If a change fails (the time was taken
+// meanwhile…) nothing is sent and the front desk sees why.
+export async function approveDraft(_: FormState, fd: FormData): Promise<FormState> {
+  const p = z.object({ clinicId: uuid, id: uuid, body: z.string().trim().min(1).max(4000) })
+    .safeParse({ clinicId: fd.get("clinicId"), id: fd.get("id"), body: fd.get("body") });
+  if (!p.success) return { error: "invalid" };
+  const supabase = await createClient();
+  const { data: conv } = await supabase.from("conversations").select("id, patient_phone, draft")
+    .eq("id", p.data.id).eq("clinic_id", p.data.clinicId).maybeSingle<{ id: string; patient_phone: string; draft: Draft | null }>();
+  if (!conv) return { error: "denied" };
+  if (!conv.draft) return { error: "invalid" };
+  const { data: site } = await supabase.from("clinic_sites").select("whatsapp_phone_number_id").eq("clinic_id", p.data.clinicId).single();
+  if (!site?.whatsapp_phone_number_id) return { error: "invalid" };
+
+  const db = createServiceClient();
+  const base = { p_clinic: p.data.clinicId, p_phone: conv.patient_phone };
+  const pending = [...(conv.draft.actions ?? [])];
+  while (pending.length) {
+    const { name, input: a } = pending[0];
+    const call =
+      name === "book_appointment" ? db.rpc("agent_book", { ...base, p_full_name: a.patient_name, p_service: a.service_id, p_doctor: a.doctor_id, p_branch: a.branch_id, p_starts_at: a.starts_at, p_notes: a.notes ?? null })
+      : name === "reschedule_appointment" ? db.rpc("agent_reschedule", { ...base, p_appt: a.appointment_id, p_starts_at: a.starts_at, p_doctor: a.doctor_id ?? null, p_branch: a.branch_id ?? null })
+      : name === "cancel_appointment" ? db.rpc("agent_cancel", { ...base, p_appt: a.appointment_id })
+      : name === "confirm_appointment" ? db.rpc("agent_confirm", { ...base, p_appt: a.appointment_id })
+      : null;
+    if (!call) { pending.shift(); continue; }
+    const { error } = await call;
+    if (error) {
+      console.error("[inbox] draft action failed", name, error.message);
+      return { error: /slot_unavailable|too_late|not_found/.test(error.message) ? "overlap" : "error" };
+    }
+    pending.shift();
+    await db.from("conversations").update({ draft: { ...conv.draft, actions: pending } }).eq("id", conv.id);
+  }
+
+  try {
+    await sendWhatsApp(site.whatsapp_phone_number_id, conv.patient_phone, p.data.body, p.data.clinicId);
+  } catch (err) {
+    console.error("[inbox] send failed", err instanceof Error ? err.message : err);
+    return { error: "error" };
+  }
+  await db.rpc("agent_reply", { p_conversation: conv.id, p_body: p.data.body });
+  await db.from("conversations").update({ draft: null, needs_attention: false }).eq("id", conv.id);
+  refresh(fd, p.data.clinicId, "conversations");
+  return { ok: true };
+}
+
+export async function discardDraft(fd: FormData) {
+  const p = z.object({ clinicId: uuid, id: uuid }).safeParse({ clinicId: fd.get("clinicId"), id: fd.get("id") });
+  if (!p.success) return;
+  const supabase = await createClient();
+  await supabase.from("conversations").update({ draft: null }).eq("id", p.data.id).eq("clinic_id", p.data.clinicId);
+  refresh(fd, p.data.clinicId, "conversations");
 }

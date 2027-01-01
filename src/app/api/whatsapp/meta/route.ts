@@ -21,7 +21,7 @@ type Change = {
   value?: {
     metadata?: { phone_number_id?: string };
     contacts?: { wa_id: string; profile?: { name?: string } }[];
-    messages?: { from: string; id: string; type: string; text?: { body?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } } }[];
+    messages?: { from: string; id: string; type: string; text?: { body?: string }; interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } }; button?: { text?: string } }[];
   };
 };
 
@@ -55,7 +55,9 @@ export async function POST(request: Request) {
           phone_number_id: val.metadata?.phone_number_id ?? null,
           from: m.from, name: names.get(m.from) ?? null, message_id: m.id, type: m.type,
           text: m.type === "text" ? m.text?.body ?? null
-            : m.type === "interactive" ? (m.interactive?.button_reply ?? m.interactive?.list_reply)?.title ?? null : null,
+            : m.type === "interactive" ? (m.interactive?.button_reply ?? m.interactive?.list_reply)?.title ?? null
+            // Quick-reply button of a template (e.g. the reminder's «أؤكد حضوري»).
+            : m.type === "button" ? m.button?.text ?? null : null,
         });
       }
     }
