@@ -6,6 +6,7 @@ import { getPortalDictionary } from "@/i18n/portal";
 import { getUser } from "@/lib/supabase/server";
 import { AuthCard } from "@/components/portal/AuthCard";
 import { NewPasswordForm } from "@/components/portal/Forms";
+import { RecoveryFromLink } from "@/components/portal/RecoveryFromLink";
 
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
@@ -16,11 +17,14 @@ export default async function ResetPasswordPage({ params }: PageProps<"/[lang]/r
   const t = getPortalDictionary(lang);
   const user = await getUser();
   return (
-    <AuthCard lang={lang} title={t.reset.newTitle} subtitle={user ? undefined : t.reset.expired}>
+    <AuthCard lang={lang} title={t.reset.newTitle}>
       {user ? (
         <NewPasswordForm lang={lang} t={t} />
       ) : (
-        <Link href={`/${lang}/forgot`} className="block text-center text-sm text-teal">{t.reset.title}</Link>
+        <RecoveryFromLink working={lang === "ar" ? "جارٍ التحقق من الرابط…" : "Checking your link…"} fallback={<>
+          <p className="mb-3 text-center text-sm text-muted">{t.reset.expired}</p>
+          <Link href={`/${lang}/forgot`} className="block text-center text-sm text-teal">{t.reset.title}</Link>
+        </>} />
       )}
     </AuthCard>
   );

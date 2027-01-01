@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { hasLocale, type Locale } from "@/i18n";
+import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { createClient, createServiceClient, getUser } from "@/lib/supabase/server";
+import { supabaseEnv } from "@/lib/supabase/cookies";
 import { hashToken, newToken } from "@/lib/tokens";
 import { allowAction } from "@/lib/rate-limit";
 
@@ -56,12 +58,28 @@ export async function requestPasswordReset(_: ActionState, fd: FormData): Promis
   const email = z.string().trim().toLowerCase().email().safeParse(fd.get("email"));
   if (!email.success) return { error: "invalid" };
   if (!(await allowAction("reset"))) return { error: "rate_limited" };
-  const supabase = await createClient();
+  // Implicit flow on purpose: the link then carries the recovery session itself (in the URL
+  // fragment) instead of needing a PKCE cookie from the browser that asked for it, so it works
+  // from any device or mail app with Supabase's default email template (no custom SMTP needed).
+  // /reset-password hands the fragment to adoptRecoverySession below.
+  const { url, anonKey } = supabaseEnv();
+  const supabase = createPlainClient(url, anonKey, { auth: { flowType: "implicit", persistSession: false, autoRefreshToken: false } });
   const { error } = await supabase.auth.resetPasswordForEmail(email.data, {
     redirectTo: `${await siteOrigin()}/auth/callback?next=/${lang}/reset-password`,
   });
   if (error) console.error("[auth] reset email failed", error.message);
   return { ok: true };
+}
+
+// Turns the recovery tokens from the reset link's URL fragment into the normal HttpOnly session
+// cookies. setSession validates the access token with Supabase Auth, so forged tokens fail.
+export async function adoptRecoverySession(accessToken: string, refreshToken: string): Promise<boolean> {
+  if (typeof accessToken !== "string" || typeof refreshToken !== "string" || accessToken.length > 4096 || refreshToken.length > 512) return false;
+  if (!(await allowAction("reset"))) return false;
+  const supabase = await createClient();
+  const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+  if (error) console.error("[auth] recovery session failed", error.message);
+  return !error;
 }
 
 export async function updatePassword(_: ActionState, fd: FormData): Promise<ActionState> {
